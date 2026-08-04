@@ -103,6 +103,7 @@ async def xiaozhi_websocket_worker():
                             }
                         }
                         await websocket.send(json.dumps(list_response))
+                        print(f"Herramientas enviadas a Xiaozhi con ID {msg_id}")
 
                     # 3. Ejecutar la herramienta cuando el agente la llame
                     elif method == "tools/call":
