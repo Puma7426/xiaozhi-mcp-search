@@ -55,13 +55,16 @@ async def xiaozhi_websocket_worker():
             async with websockets.connect(XIAOZHI_WS_URL) as websocket:
                 print("¡Conectado exitosamente a Xiaozhi!")
                 async for message in websocket:
+                    print(f"Mensaje recibido de Xiaozhi: {message}")
                     data = json.loads(message)
                     if data.get("method") == "tools/call":
                         params = data.get("params", {})
                         tool_name = params.get("name")
                         arguments = params.get("arguments", {})
                         
-                        if tool_name == "web_search" or tool_name == "search":
+                        print(f"Herramienta solicitada: {tool_name} con argumentos: {arguments}")
+                        
+                        if tool_name in ["web_search", "search", "google_search"]:
                             query = arguments.get("keywords") or arguments.get("query", "")
                             resultado = await ejecutar_busqueda_google(query)
                             
