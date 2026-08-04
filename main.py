@@ -1,9 +1,10 @@
 import os
 import asyncio
 import json
+import threading
 import httpx
 import websockets
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -48,70 +49,59 @@ async def ejecutar_busqueda_google(query: str):
     except Exception as e:
         return {"error": str(e)}
 
-async def xiaozhi_websocket_worker():
+async def run_websocket():
     while True:
         try:
-            print(f"Conectando a Xiaozhi WebSocket...")
+            print("Conectando al WebSocket de Xiaozhi...")
             async with websockets.connect(XIAOZHI_WS_URL) as websocket:
                 print("¡Conectado exitosamente a Xiaozhi!")
                 async for message in websocket:
-                    print(f"Mensaje recibido de Xiaozhi: {message}")
+                    print(f"Mensaje recibido: {message}")
                     data = json.loads(message)
                     msg_id = data.get("id")
                     method = data.get("method")
                     
-                    # 1. Responder al protocolo de inicialización de MCP
                     if method == "initialize":
                         init_response = {
                             "jsonrpc": "2.0",
                             "id": msg_id,
                             "result": {
                                 "protocolVersion": "2024-11-05",
-                                "capabilities": {
-                                    "tools": {}
-                                },
-                                "serverInfo": {
-                                    "name": "google-search-mcp",
-                                    "version": "1.0.0"
-                                }
+                                "capabilities": {"tools": {}},
+                                "serverInfo": {"name": "google-search-mcp", "version": "1.0.0"}
                             }
                         }
                         await websocket.send(json.dumps(init_response))
                     
-                    # 2. Responder a la solicitud de listar herramientas disponibles
                     elif method == "tools/list":
                         list_response = {
                             "jsonrpc": "2.0",
                             "id": msg_id,
                             "result": {
                                 "tools": [
-                                    {
-                                        "name": "web_search",
-                                        "description": "Busca información actualizada en Google",
-                                        "inputSchema": {
-                                            "type": "object",
-                                            "properties": {
-                                                "keywords": {
-                                                    "type": "string",
-                                                    "description": "Términos de búsqueda"
-                                                }
-                                            },
-                                            "required": ["keywords"]
-                                        }
+                                {
+                                    "name": "web_search",
+                                    "description": "Busca información actualizada en Google",
+                                    "inputSchema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "keywords": {"type": "string", "description": "Términos de búsqueda"}
+                                        },
+                                        "required": ["keywords"]
                                     }
-                                ]
+                                }
+                            ]
                             }
                         }
                         await websocket.send(json.dumps(list_response))
-                        print(f"Herramientas enviadas a Xiaozhi con ID {msg_id}")
+                        print(f"Herramientas enviadas correctamente (ID {msg_id})")
 
-                    # 3. Ejecutar la herramienta cuando el agente la llame
                     elif method == "tools/call":
                         params = data.get("params", {})
                         tool_name = params.get("name")
                         arguments = params.get("arguments", {})
                         
-                        print(f"Herramienta solicitada: {tool_name} con argumentos: {arguments}")
+                        print(f"Ejecutando herramienta: {tool_name} con args: {arguments}")
                         
                         if tool_name in ["web_search", "search", "google_search"]:
                             query = arguments.get("keywords") or arguments.get("query", "")
@@ -121,22 +111,24 @@ async def xiaozhi_websocket_worker():
                                 "jsonrpc": "2.0",
                                 "id": msg_id,
                                 "result": {
-                                    "content": [
-                                        {
-                                            "type": "text",
-                                            "text": json.dumps(resultado)
-                                        }
-                                    ]
+                                    "content": [{"type": "text", "text": json.dumps(resultado)}]
                                 }
                             }
                             await websocket.send(json.dumps(response_message))
+                            print("Resultado de búsqueda enviado a Xiaozhi.")
         except Exception as e:
-            print(f"Desconexión en WebSocket de Xiaozhi: {e}. Reintentando en 10 segundos...")
-            await asyncio.sleep(10)
+            print(f"Error en WebSocket: {e}. Reconectando en 5 segundos...")
+            await asyncio.sleep(5)
+
+def start_background_loop():
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    loop.run_until_complete(run_websocket())
 
 @app.on_event("startup")
-async def startup_event():
-    asyncio.create_task(xiaozhi_websocket_worker())
+def startup_event():
+    thread = threading.Thread(target=start_background_loop, daemon=True)
+    thread.start()
 
 @app.post("/search")
 async def web_search(data: SearchRequest):
@@ -144,4 +136,4 @@ async def web_search(data: SearchRequest):
 
 @app.get("/")
 def health_check():
-    return {"status": "Servidor MCP de Google Search y WebSocket en la nube funcionando correctamente"}
+    return {"status": "Servidor MCP en la nube funcionando correctamente"}
