@@ -57,7 +57,55 @@ async def xiaozhi_websocket_worker():
                 async for message in websocket:
                     print(f"Mensaje recibido de Xiaozhi: {message}")
                     data = json.loads(message)
-                    if data.get("method") == "tools/call":
+                    msg_id = data.get("id")
+                    method = data.get("method")
+                    
+                    # 1. Responder al protocolo de inicialización de MCP
+                    if method == "initialize":
+                        init_response = {
+                            "jsonrpc": "2.0",
+                            "id": msg_id,
+                            "result": {
+                                "protocolVersion": "2024-11-05",
+                                "capabilities": {
+                                    "tools": {}
+                                },
+                                "serverInfo": {
+                                    "name": "google-search-mcp",
+                                    "version": "1.0.0"
+                                }
+                            }
+                        }
+                        await websocket.send(json.dumps(init_response))
+                    
+                    # 2. Responder a la solicitud de listar herramientas disponibles
+                    elif method == "tools/list":
+                        list_response = {
+                            "jsonrpc": "2.0",
+                            "id": msg_id,
+                            "result": {
+                                "tools": [
+                                    {
+                                        "name": "web_search",
+                                        "description": "Busca información actualizada en Google",
+                                        "inputSchema": {
+                                            "type": "object",
+                                            "properties": {
+                                                "keywords": {
+                                                    "type": "string",
+                                                    "description": "Términos de búsqueda"
+                                                }
+                                            },
+                                            "required": ["keywords"]
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                        await websocket.send(json.dumps(list_response))
+
+                    # 3. Ejecutar la herramienta cuando el agente la llame
+                    elif method == "tools/call":
                         params = data.get("params", {})
                         tool_name = params.get("name")
                         arguments = params.get("arguments", {})
@@ -70,8 +118,15 @@ async def xiaozhi_websocket_worker():
                             
                             response_message = {
                                 "jsonrpc": "2.0",
-                                "id": data.get("id"),
-                                "result": {"content": [{"type": "text", "text": json.dumps(resultado)}]}
+                                "id": msg_id,
+                                "result": {
+                                    "content": [
+                                        {
+                                            "type": "text",
+                                            "text": json.dumps(resultado)
+                                        }
+                                    ]
+                                }
                             }
                             await websocket.send(json.dumps(response_message))
         except Exception as e:
