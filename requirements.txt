@@ -1,5 +1,4 @@
 fastapi
 uvicorn
-mcp
-duckduckgo_search
-requests
+httpx
+websockets
