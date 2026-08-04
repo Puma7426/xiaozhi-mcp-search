@@ -111,11 +111,17 @@ async def run_websocket():
                                 "jsonrpc": "2.0",
                                 "id": msg_id,
                                 "result": {
-                                    "content": [{"type": "text", "text": json.dumps(resultado)}]
+                                    "content": [
+                                        {
+                                            "type": "text",
+                                            "text": json.dumps(resultado)
+                                        }
+                                    ],
+                                    "isError": False
                                 }
                             }
                             await websocket.send(json.dumps(response_message))
-                            print("Resultado de búsqueda enviado a Xiaozhi.")
+                            print("Resultado de búsqueda enviado a Xiaozhi correctamente.")
         except Exception as e:
             print(f"Error en WebSocket: {e}. Reconectando en 5 segundos...")
             await asyncio.sleep(5)
